@@ -71,12 +71,19 @@ class CampaignStore:
 
     def is_duplicate(self, message: str, image_path: str | None = None) -> bool:
         digest = self.content_hash(message, image_path)
-        placeholders = ",".join("?" for _ in RESERVED_STATUSES)
         with self.connect() as con:
-            return con.execute(
-                f"SELECT 1 FROM campaigns WHERE content_hash=? AND status IN ({placeholders}) LIMIT 1",
-                (digest, *RESERVED_STATUSES),
-            ).fetchone() is not None
+            return bool(self._matching_reservations(con, digest))
+
+    @staticmethod
+    def _matching_campaigns(con: sqlite3.Connection, digest: str) -> list[sqlite3.Row]:
+        return con.execute(
+            "SELECT id,status,scheduled_for,published_at,created_at FROM campaigns WHERE content_hash=? ORDER BY id",
+            (digest,),
+        ).fetchall()
+
+    @classmethod
+    def _matching_reservations(cls, con: sqlite3.Connection, digest: str) -> list[sqlite3.Row]:
+        return [row for row in cls._matching_campaigns(con, digest) if row["status"] in RESERVED_STATUSES]
 
     def published_on(self, day: str) -> bool:
         with self.connect() as con:
@@ -85,20 +92,68 @@ class CampaignStore:
             ).fetchone() is not None
 
     @staticmethod
-    def _daily_slot_taken(con: sqlite3.Connection, day: str) -> bool:
+    def _daily_slot_reservations(con: sqlite3.Connection, day: str) -> list[sqlite3.Row]:
         placeholders = ",".join("?" for _ in DAILY_SLOT_STATUSES)
         rows = con.execute(
-            f"SELECT status,created_at,published_at FROM campaigns WHERE status IN ({placeholders}) AND (status='published' OR scheduled_for IS NULL)",
+            f"SELECT id,status,scheduled_for,created_at,published_at FROM campaigns "
+            f"WHERE status IN ({placeholders}) AND (status='published' OR scheduled_for IS NULL)",
             DAILY_SLOT_STATUSES,
         ).fetchall()
+        reservations = []
         for row in rows:
             timestamp = row["published_at"] if row["status"] == "published" and row["published_at"] else row["created_at"]
             instant = datetime.fromisoformat(timestamp)
             if instant.tzinfo is None:
                 instant = instant.replace(tzinfo=timezone.utc)
             if instant.astimezone(PUBLISHING_TIMEZONE).date().isoformat() == day:
-                return True
-        return False
+                reservations.append(row)
+        return reservations
+
+    @classmethod
+    def diagnose(cls, path: Path | str, message: str, image_path: str | None, day: str) -> dict:
+        """Read-only reservation and daily-slot diagnostic; does not initialize or alter the database."""
+        db_path = Path(path).resolve()
+        if not db_path.is_file():
+            return {"database_path": str(db_path), "database_exists": False,
+                    "reservation_status": "unavailable", "daily_slot": "unavailable",
+                    "duplicate_blocking_reason": "campaign database does not exist"}
+        uri = db_path.as_uri() + "?mode=ro"
+        digest = cls.content_hash(message, image_path)
+        con = sqlite3.connect(uri, uri=True)
+        try:
+            con.row_factory = sqlite3.Row
+            campaigns = cls._matching_campaigns(con, digest)
+            matches = [row for row in campaigns if row["status"] in RESERVED_STATUSES]
+            daily = cls._daily_slot_reservations(con, day)
+        finally:
+            con.close()
+        match_states = [{"campaign_id": row["id"], "status": row["status"],
+                         "reserved": row["status"] in RESERVED_STATUSES,
+                         "scheduled": row["scheduled_for"] is not None,
+                         "published": row["published_at"] is not None}
+                        for row in campaigns]
+        reserved = bool(matches)
+        if reserved:
+            blocker = "matching campaign is reserved: " + ", ".join(
+                f"id={row['campaign_id']} status={row['status']}" for row in match_states
+            )
+        else:
+            blocker = None
+        daily_states = [{"campaign_id": row["id"], "status": row["status"]} for row in daily]
+        return {
+            "database_path": str(db_path), "database_exists": True,
+            "content_hash": digest,
+            "matching_campaigns": match_states,
+            "advertisement_reserved": reserved,
+            "duplicate_blocking_reason": blocker,
+            "daily_slot_date": day,
+            "daily_slot_taken": bool(daily_states),
+            "daily_slot_reservations": daily_states,
+        }
+
+    @staticmethod
+    def _daily_slot_taken(con: sqlite3.Connection, day: str) -> bool:
+        return bool(CampaignStore._daily_slot_reservations(con, day))
 
     def claim_publish(self, message: str, image_path: str | None, *, attempt_at: datetime,
                       scheduled_for: str | None = None) -> int:
@@ -108,14 +163,9 @@ class CampaignStore:
         now_utc = attempt_at.astimezone(timezone.utc)
         day = attempt_at.astimezone(PUBLISHING_TIMEZONE).date().isoformat()
         digest = self.content_hash(message, image_path)
-        placeholders = ",".join("?" for _ in RESERVED_STATUSES)
         with self.connect() as con:
             con.execute("BEGIN IMMEDIATE")
-            duplicate = con.execute(
-                f"SELECT 1 FROM campaigns WHERE content_hash=? AND status IN ({placeholders}) LIMIT 1",
-                (digest, *RESERVED_STATUSES),
-            ).fetchone()
-            if duplicate:
+            if self._matching_reservations(con, digest):
                 raise DuplicateCampaignError("Duplicate advertisement blocked")
             if scheduled_for is None and self._daily_slot_taken(con, day):
                 raise DailyLimitError("Daily publishing limit reached")
