@@ -1,0 +1,6 @@
+[mcp_servers.mali-facebook-marketing]
+command = "D:\\System build\\facebook-mcp\\.venv\\Scripts\\python.exe"
+args = ["-m", "facebook_mcp.server"]
+cwd = "D:\\System build\\facebook-mcp"
+startup_timeout_sec = 20
+tool_timeout_sec = 60
