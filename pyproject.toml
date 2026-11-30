@@ -1,0 +1,28 @@
+[project]
+name = "mali-facebook-marketing-mcp"
+version = "1.0.0"
+description = "Safe Facebook Page marketing MCP server for Mali Creation"
+requires-python = ">=3.11"
+dependencies = [
+  "mcp>=1.20",
+  "Pillow>=10",
+  "python-dotenv>=1",
+  "requests>=2.31",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+mali-facebook-mcp = "facebook_mcp.server:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "integration: component integration tests with mocked network calls",
+  "blackbox: public-interface behavior tests",
+  "whitebox: internal logic tests",
+]
+
+[tool.setuptools.packages.find]
+include = ["facebook_mcp*"]
