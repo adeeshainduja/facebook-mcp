@@ -63,6 +63,14 @@ class CampaignStore:
                     created_at TEXT NOT NULL
                 );
             """)
+            columns = {row[1] for row in con.execute("PRAGMA table_info(campaigns)")}
+            if "permalink_url" not in columns:
+                con.execute("ALTER TABLE campaigns ADD COLUMN permalink_url TEXT")
+
+    def save_permalink(self, campaign_id: int, permalink_url: str) -> None:
+        with self.connect() as con:
+            con.execute("UPDATE campaigns SET permalink_url=? WHERE id=?",
+                        (permalink_url, campaign_id))
 
     @staticmethod
     def content_hash(message: str, image_path: str | None = None) -> str:
@@ -205,7 +213,7 @@ class CampaignStore:
     def report(self, day: str) -> dict:
         with self.connect() as con:
             campaigns = [dict(row) for row in con.execute(
-                "SELECT id,status,facebook_post_id,scheduled_for,created_at,published_at,error FROM campaigns WHERE substr(created_at,1,10)=? ORDER BY id", (day,)
+                "SELECT id,status,facebook_post_id,permalink_url,scheduled_for,created_at,published_at,error FROM campaigns WHERE substr(created_at,1,10)=? ORDER BY id", (day,)
             )]
             activities = [dict(row) for row in con.execute(
                 "SELECT action,outcome,details,created_at FROM activity WHERE substr(created_at,1,10)=? ORDER BY id", (day,)
