@@ -1,0 +1,10 @@
+[33meea2082[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m Add automated tests changelog and test reports
+[33m6b6d0cc[m Add unit integration webhook and black box tests
+[33m4f6bcb1[m Implement MCP server and advertisement publishing workflow
+[33m75e454d[m Integrate Facebook Graph API for Page publishing
+[33m124338d[m Implement advertisement content and creative design generation
+[33mf90ac58[m Implement SQLite database and campaign persistence
+[33m270cabc[m Initialize Facebook MCP package and configuration management
+[33m979ddba[m Configure Codex MCP server integration
+[33m27fcb03[m Configure Python project dependencies and build settings
+[33m69f13b7[m Add agent instructions and brand guidelines

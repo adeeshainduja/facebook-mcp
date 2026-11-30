@@ -21,8 +21,11 @@ Each campaign is content-hashed to block duplicates. Generated, dry-run, and def
 | `publish_facebook_post` | Text or image post; dry-run unless both gates permit |
 | `schedule_facebook_post` | ISO-8601 scheduled post; same gates apply |
 | `daily_activity_report` | Read/save daily campaign and activity history |
+| `diagnose_publish_reservation` | Read-only runtime fingerprint, duplicate reservation, and Colombo daily-slot diagnostics |
 
 ## Setup
+
+`diagnose_publish_reservation` reports loaded module paths and code fingerprint plus read-only reservation and daily-slot decisions for a supplied caption and image.
 
 The existing environment uses the official MCP Python SDK's `mcp.server.fastmcp.FastMCP` implementation.
 

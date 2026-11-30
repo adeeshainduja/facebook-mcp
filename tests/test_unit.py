@@ -46,6 +46,43 @@ def test_reserved_history_states_block_duplicate_publish(tmp_path, status):
     assert store.is_duplicate("Reserved campaign")
 
 
+def test_read_only_diagnostic_matches_publish_reservation_rules(tmp_path):
+    db = tmp_path / "diagnostic.sqlite3"
+    store = CampaignStore(db)
+    store.record("Preview-only campaign", "preview.png", "dry_run")
+    before = db.stat().st_mtime_ns
+    diagnostic = CampaignStore.diagnose(db, "Preview-only campaign", "preview.png", "2026-11-30")
+    assert diagnostic["database_exists"] is True
+    assert diagnostic["advertisement_reserved"] is False
+    assert diagnostic["matching_campaigns"] == [{
+        "campaign_id": 1, "status": "dry_run", "reserved": False,
+        "scheduled": False, "published": False,
+    }]
+    assert diagnostic["duplicate_blocking_reason"] is None
+    assert diagnostic["daily_slot_taken"] is False
+    assert db.stat().st_mtime_ns == before
+
+
+def test_mcp_runtime_diagnostic_reports_loaded_code_and_safe_state(tmp_path, monkeypatch):
+    from facebook_mcp import server as server_module
+    from facebook_mcp.config import Settings
+
+    settings = Settings("page", "secret-token", enable_publishing=True, dry_run=False,
+                        database_path=tmp_path / "runtime.sqlite3")
+    CampaignStore(settings.database_path).record("Preview-only campaign", "preview.png", "dry_run")
+    monkeypatch.setattr(server_module.Settings, "load", classmethod(lambda cls: settings))
+    result = server_module.diagnose_publish_reservation("Preview-only campaign", "preview.png")
+    assert result["server_process_id"] > 0
+    assert len(result["loaded_code_fingerprint"]) == 64
+    assert result["loaded_module_paths"]["facebook_mcp.database"].endswith("database.py")
+    assert result["database"]["database_path"] == str(settings.database_path.resolve())
+    assert result["advertisement_reservation"]["reserved"] is False
+    assert result["advertisement_reservation"]["matching_campaigns"][0]["status"] == "dry_run"
+    assert result["advertisement_reservation"]["reserved_status_filter"] == ["published", "scheduled", "publishing", "uncertain"]
+    assert result["daily_slot"]["taken"] is False
+    assert "secret-token" not in repr(result)
+
+
 @pytest.mark.parametrize("same_content,expected_error", [
     (True, DuplicateCampaignError),
     (False, DailyLimitError),

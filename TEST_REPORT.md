@@ -4,6 +4,8 @@
 
 The suite covers content generation, branding, all image templates, SQLite history, publishing state transitions, duplicate detection, concurrent publish reservations, Colombo daily limits, publishing gates, public behavior, Graph request construction, scheduling, and mocked enabled-mode publishing. No test performs a real Facebook publishing call.
 
+Targeted regressions also verify the read-only runtime diagnostic reports module paths, loaded-code fingerprint, database reservation state, and daily-slot state without mutating SQLite.
+
 ## Test classes
 
 - Unit: pure content, database state classification and concurrency, brand parsing, and 1080×1080 design behavior.
@@ -13,13 +15,15 @@ The suite covers content generation, branding, all image templates, SQLite histo
 
 ## Latest result
 
-Executed on 2026-11-30 with the existing Python 3.14 virtual environment after the duplicate-state and atomic-claim fix:
+Executed on 2026-11-30 with the existing Python 3.14 virtual environment after the duplicate-state, atomic-claim, and runtime-diagnostic changes:
 
 ```text
-32 passed
+34 passed
 ```
 
 The SQLite history inspection found one record for the affected advertisement, in `dry_run` state, with no scheduled time or publication timestamp. Dry-run rows no longer reserve duplicate content. No Facebook publishing call was made during this fix; enabled-mode coverage uses mocked clients only.
+
+The new diagnostic is covered locally. The current connected MCP tool manifest predates that addition; reload Codex to expose it and inspect its live-process fingerprint.
 
 ## External verification not performed
 

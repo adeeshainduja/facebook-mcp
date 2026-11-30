@@ -5,6 +5,7 @@
 - Fixed daily publishing limits and default daily reports to use the Asia/Colombo calendar day; published timestamps retain the local offset.
 - Fixed duplicate detection so generated, dry-run, and definite failed campaigns can be retried, while published, scheduled, in-progress, and uncertain posts remain reserved.
 - Added atomic SQLite publish claims to prevent concurrent duplicate posts and concurrent daily-slot use; transport failures are recorded as uncertain.
+- Added a credential-free, read-only MCP diagnostic for loaded runtime code, module paths, database state, duplicate reservations, and the Colombo daily slot; unified preview and live duplicate lookups.
 - Corrected user-level Windows MCP command and working-directory paths to TOML literal strings.
 - Added STDIO JSON-RPC handshake and tool discovery coverage.
 
