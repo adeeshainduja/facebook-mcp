@@ -2,12 +2,19 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import marshal
+import os
+import sys
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
+from . import database as database_module
+from . import facebook as facebook_module
+from . import service as service_module
 from .config import Settings
 from .content import generate_content as make_content
 from .database import CampaignStore
@@ -29,6 +36,65 @@ def _components():
 def get_server_status() -> dict:
     """Return safe configuration and publishing-gate status; never returns credentials."""
     return _components()[2].status()
+
+
+@mcp.tool()
+def diagnose_publish_reservation(message: str, image_path: str | None = None) -> dict:
+    """Read-only runtime, code, database, duplicate-reservation, and daily-slot diagnostic."""
+    settings = Settings.load()
+    today = datetime.now(PUBLISHING_TIMEZONE).date().isoformat()
+    reservation = CampaignStore.diagnose(settings.database_path, message, image_path, today)
+    loaded_modules = {
+        "facebook_mcp.server": __file__,
+        "facebook_mcp.service": service_module.__file__,
+        "facebook_mcp.database": database_module.__file__,
+        "facebook_mcp.facebook": facebook_module.__file__,
+    }
+    functions = {
+        "server.publish_facebook_post": publish_facebook_post,
+        "service.MarketingService.publish": MarketingService.publish,
+        "database.CampaignStore.content_hash": CampaignStore.content_hash,
+        "database.CampaignStore.is_duplicate": CampaignStore.is_duplicate,
+        "database.CampaignStore.claim_publish": CampaignStore.claim_publish,
+        "database.CampaignStore._matching_campaigns": CampaignStore._matching_campaigns,
+        "database.CampaignStore._matching_reservations": CampaignStore._matching_reservations,
+        "database.CampaignStore._daily_slot_reservations": CampaignStore._daily_slot_reservations,
+        "facebook.FacebookClient.publish_image": facebook_module.FacebookClient.publish_image,
+    }
+    fingerprint = hashlib.sha256()
+    for name, function in sorted(functions.items()):
+        fingerprint.update(name.encode("utf-8"))
+        fingerprint.update(marshal.dumps(function.__code__))
+    status = {
+        "page_configured": bool(settings.page_id),
+        "token_configured": bool(settings.access_token),
+        "api_version": settings.api_version,
+        "publishing_enabled": settings.enable_publishing,
+        "dry_run": settings.dry_run,
+        "can_publish": settings.can_publish,
+    }
+    return {
+        "server_process_id": os.getpid(),
+        "python_executable": sys.executable,
+        "loaded_module_paths": loaded_modules,
+        "loaded_code_fingerprint": fingerprint.hexdigest(),
+        "fingerprinted_functions": sorted(functions),
+        "publishing_status": status,
+        "database": {key: reservation[key] for key in ("database_path", "database_exists")},
+        "advertisement_reservation": {
+            "content_hash": reservation.get("content_hash"),
+            "reserved_status_filter": list(database_module.RESERVED_STATUSES),
+            "matching_campaigns": reservation.get("matching_campaigns", []),
+            "reserved": reservation.get("advertisement_reserved"),
+            "duplicate_blocking_reason": reservation.get("duplicate_blocking_reason"),
+        },
+        "daily_slot": {
+            "timezone": "Asia/Colombo",
+            "date": reservation.get("daily_slot_date", today),
+            "taken": reservation.get("daily_slot_taken"),
+            "reservations": reservation.get("daily_slot_reservations", []),
+        },
+    }
 
 
 @mcp.tool()
