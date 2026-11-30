@@ -55,6 +55,10 @@ class FacebookClient:
         data = self._request("GET", f"{self.page_id}/posts", params={"fields": "id,message,created_time,permalink_url", "limit": min(max(limit, 1), 100)})
         return data.get("data", [])
 
+    def post(self, post_id: str) -> dict:
+        return self._request("GET", post_id, params={
+            "fields": "id,permalink_url,is_published,is_hidden,created_time"})
+
     def publish_text(self, message: str, scheduled_timestamp: int | None = None) -> dict:
         data: dict[str, Any] = {"message": message}
         if scheduled_timestamp:
