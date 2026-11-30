@@ -28,3 +28,7 @@ The new diagnostic is covered locally. The current connected MCP tool manifest p
 ## External verification not performed
 
 Live Facebook connectivity and token permission verification require the configured network and Page credentials. These checks are intentionally not run as part of development because they could access the production Page. Use the read-only MCP tools after reviewing configuration.
+
+## 2026-11-30 — Post ID/permalink regression run
+
+`python -m pytest -q`: **36 passed, 1 failed**. Three new mocked regressions passed: photo/post ID distinction with persisted API permalink, metadata failure preserving publication/duplicate protection, and photo-only responses retaining an uncertain reservation. The unrelated existing `test_brand_parser` expects `Mali Creation`, while brand.md now specifies `MALI CREATION`; brand data and that test were left unchanged. All publishing tests used mocks. Production checks were GET-only; no post was created or deleted.

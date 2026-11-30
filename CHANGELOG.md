@@ -18,3 +18,9 @@
 - Added configurable 1080×1080 `modern`, `minimal`, and `bold` Pillow templates driven by `brand.md`.
 - Added unit, integration, black-box, and white-box tests with mocked publishing calls.
 - Added project-local Codex MCP configuration and automation guidance.
+
+## 2026-11-30 — Verified post permalinks
+
+- Fixed photo IDs being stored instead of image post IDs; photo-only responses retain an uncertain reservation.
+- Added additive permalink storage and API metadata lookup, surfaced in publishing results and campaign reports. Lookup failure preserves publication and duplicate/daily safeguards.
+- Campaign 2 remains reserved as published. Graph could not retrieve the supplied original post (error 10), the stored ID failed (error 100), and the original was absent from the complete published-posts list. No verified permalink was available to save; no replacement URL was fabricated.

@@ -7,7 +7,7 @@
 - Do not create paid advertisements or interact with Facebook Ads Manager.
 - All test publishing calls must be mocked. Never use a real Facebook token in tests.
 - Before any publishing workflow, call `get_server_status`; treat `can_publish=false` as an intentional safety state.
-- Preserve duplicate protection and the one-successful-publication-per-UTC-day rule.
+- Preserve duplicate protection and the one-successful-publication-per-Asia/Colombo-day rule.
 
 ## Development workflow
 
@@ -16,3 +16,10 @@ Use the existing `.venv`. Run `.\.venv\Scripts\python.exe -m pytest -q` after ch
 ## Automation workflow
 
 Daily Codex automation may generate copy, artwork, dry-run campaigns, and reports. It must not change environment gates. Treat a dry-run result as success only for preview generation, never as proof that Facebook published content.
+
+## Marketing campaign workflow
+
+- Before every scheduled or ad-hoc Mali Creation marketing task, read `marketing_guidelines.md` and `brand.md` and follow them.
+- Review recent Page posts and local campaign history for variety. Generate at most one original native-AI preview per daily campaign; save it locally and validate visible text, logo, and contact details.
+- Routine or scheduled tasks prepare previews and reports only. Never publish or schedule unless the owner explicitly authorizes that specific action; check `get_server_status` immediately before any authorized publishing workflow.
+- Preserve credentials, publishing gates, duplicate protection, and the Asia/Colombo daily publishing limit.

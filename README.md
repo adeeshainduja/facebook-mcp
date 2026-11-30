@@ -62,3 +62,7 @@ Before the owner explicitly approves production: validate the token, verify Page
 
 All are ignored by Git. Facebook API errors are sanitized so request failures do not include token values.
 "# facebook-mcp" 
+
+## Verified Facebook post links
+
+Image uploads return a photo `id` and a separate `post_id`. Publishing now records the latter and retrieves `permalink_url` through a read-only Graph API lookup. Campaign reports expose the stored API permalink; never construct a Facebook URL from an ID. A missing permalink must be reported as unavailable, not guessed. Metadata lookup failure does not reverse publication or permit retry. Restart Codex to load these MCP code changes.
