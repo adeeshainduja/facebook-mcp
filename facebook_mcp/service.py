@@ -68,7 +68,7 @@ class MarketingService:
             self.store.finish_publish(campaign_id, "uncertain", error="Request outcome could not be confirmed")
             self.store.log("schedule" if scheduled_for else "publish", "uncertain", f"campaign_id={campaign_id}")
             raise SafetyError("Facebook request outcome is uncertain; verify the Page before retrying") from None
-        post_id = (result.get("id") or result.get("post_id")) if isinstance(result, dict) else None
+        post_id = (result.get("post_id") or (result.get("id") if not image_path else None)) if isinstance(result, dict) else None
         if not post_id:
             self.store.finish_publish(campaign_id, "uncertain", error="Facebook response did not include a post ID")
             self.store.log("schedule" if scheduled_for else "publish", "uncertain", f"campaign_id={campaign_id}")
@@ -77,4 +77,16 @@ class MarketingService:
         published_at = None if scheduled_for else datetime.now(PUBLISHING_TIMEZONE).isoformat()
         self.store.finish_publish(campaign_id, status, post_id=post_id, published_at=published_at)
         self.store.log("schedule" if scheduled_for else "publish", "success", f"campaign_id={campaign_id}")
-        return {"ok": True, "dry_run": False, "campaign_id": campaign_id, "facebook": result}
+        permalink = None
+        # Publication is already recorded: a metadata lookup failure must never trigger a retry.
+        try:
+            metadata = self.client.post(post_id)
+            if isinstance(metadata, dict) and metadata.get("id") == post_id:
+                value = metadata.get("permalink_url")
+                if isinstance(value, str) and value:
+                    permalink = value
+                    self.store.save_permalink(campaign_id, permalink)
+        except Exception:
+            self.store.log("permalink_lookup", "unavailable", f"campaign_id={campaign_id}")
+        return {"ok": True, "dry_run": False, "campaign_id": campaign_id, "facebook": result,
+                "facebook_post_id": post_id, "permalink_url": permalink}
