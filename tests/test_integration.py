@@ -117,3 +117,48 @@ def test_api_error_redacts_token():
         FacebookClient("page", "secret-token", session=session).verify()
     assert "secret-token" not in str(exc.value)
     assert "[REDACTED]" in str(exc.value)
+
+@pytest.mark.integration
+def test_image_post_id_and_verified_permalink(tmp_path):
+    settings = Settings('page', 'token', enable_publishing=True, dry_run=False, database_path=tmp_path / 'db.sqlite3')
+    image = tmp_path / 'image.png'
+    image.write_bytes(b'mocked upload')
+    client = Mock()
+    client.publish_image.return_value = {'id': 'photo123', 'post_id': 'page_post456'}
+    client.post.return_value = {'id': 'page_post456', 'permalink_url': 'https://www.facebook.com/verified/posts/456'}
+    service = MarketingService(settings, client=client)
+    result = service.publish('Image regression', str(image))
+    client.post.assert_called_once_with('page_post456')
+    assert result['facebook_post_id'] == 'page_post456'
+    with service.store.connect() as con:
+        row = con.execute('SELECT * FROM campaigns').fetchone()
+        assert row['facebook_post_id'] == 'page_post456'
+        assert row['permalink_url'] == result['permalink_url']
+    assert service.store.report(datetime.now(timezone.utc).date().isoformat())['campaigns'][0]['permalink_url'] == result['permalink_url']
+
+
+@pytest.mark.integration
+def test_permalink_failure_preserves_publication(tmp_path):
+    settings = Settings('page', 'token', enable_publishing=True, dry_run=False, database_path=tmp_path / 'db.sqlite3')
+    client = Mock()
+    client.publish_text.return_value = {'id': 'page_post'}
+    client.post.side_effect = FacebookAPIError('unavailable')
+    service = MarketingService(settings, client=client)
+    result = service.publish('Keep reservation')
+    assert result['ok'] and result['permalink_url'] is None
+    with pytest.raises(SafetyError, match='Duplicate'):
+        service.publish('Keep reservation')
+    client.publish_text.assert_called_once()
+
+
+@pytest.mark.integration
+def test_photo_id_alone_is_not_a_confirmed_post(tmp_path):
+    settings = Settings('page', 'token', enable_publishing=True, dry_run=False, database_path=tmp_path / 'db.sqlite3')
+    image = tmp_path / 'image.png'
+    image.write_bytes(b'mock')
+    client = Mock()
+    client.publish_image.return_value = {'id': 'photo_only'}
+    service = MarketingService(settings, client=client)
+    with pytest.raises(SafetyError, match='did not confirm'):
+        service.publish('Photo only', str(image))
+    assert service.store.is_duplicate('Photo only', str(image))
